@@ -21,12 +21,11 @@ Type=simple
 User=diag-ioc
 Group=diag-ioc
 WorkingDirectory=/opt/bapsf_interferometer
-# The IOC runs on this host. Loopback only: the lab's PV gateway (<PV gateway address>) republishes every PV on the
+# The IOC runs on this host. Loopback only: the lab's PV gateway republishes every PV on the
 # subnet, ours included, so a subnet search finds <prefix>:SHOT twice (D3).
 Environment=EPICS_PVA_ADDR_LIST=127.0.0.1
 Environment=EPICS_PVA_AUTO_ADDR_LIST=NO
-# The scope network: only acquisition talks to the scopes.
-IPAddressDeny=<scope subnet>
+# The scope network: only acquisition talks to the scopes. Denied by the scope-network drop-in (deploy/systemd/scope-network.conf.example).
 # /var/lib/interferometer, the store's alone (acquisition has /var/lib/interf-acquire); the files go in its hdf5
 # subdirectory.
 StateDirectory=interferometer

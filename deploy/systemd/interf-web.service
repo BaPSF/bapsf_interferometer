@@ -46,8 +46,7 @@ MemoryMax=1G
 # files. Files: 80 sockets, PVXS's sockets and the history file, with room to spare.
 TasksMax=128
 LimitNOFILE=256
-# The scope network, which the page never needs.
-IPAddressDeny=<scope subnet>
+# The scope network, which the page never needs: denied by the scope-network drop-in (deploy/systemd/scope-network.conf.example).
 NoNewPrivileges=yes
 # Read-only system; StateDirectory= stays writable.
 ProtectSystem=strict

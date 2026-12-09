@@ -34,8 +34,7 @@ RuntimeDirectoryMode=0750
 # /var/lib/diag-ioc, kept across stops: the config's db_dir, where each instance writes <name>.db (every PV) at start;
 # the IOC, not root, cannot write /etc/diag-ioc.
 StateDirectory=diag-ioc
-# The scope network (enp2s0 on Bobby): only acquisition talks to the scopes.
-IPAddressDeny=<scope subnet>
+# The scope network: only acquisition talks to the scopes. Denied by the scope-network drop-in (deploy/systemd/scope-network.conf.example), which holds the host's subnet.
 # SIGTERM: the IOC closes its listeners (removing the socket) and exits 0 within about a second.
 KillSignal=SIGTERM
 TimeoutStopSec=15
