@@ -10,7 +10,7 @@ What a run cannot show:
 - Transfers cost only the file read, so RawShot.critical_path_s is shorter than on the scopes.
 - Trigger times come from the recorded WAVEDESCs (shifted per pass when looping), so the dt that interf_main logs
   follows the recording, not `shot_period`, and shot dates and numbers are those of the recording's days.
-- The patches are per process: a Rigol moved into a worker process would bypass them.
+- The patches are per process: the Rigol thread (interf_raw.RigolWorker) sees them, a worker process would not.
 """
 import logging.handlers
 import math
@@ -364,7 +364,7 @@ def iter_shots(lecroy):
 					if misses > max_misses:
 						raise RuntimeError(f"no capture in {misses} acquire_shot() calls; see the interf_raw warnings")
 		finally:
-			interf_raw.release_scopes()
+			interf_raw.release_scopes(state)
 
 
 def run_main(lecroy, log_dir, outputs=()):

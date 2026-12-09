@@ -22,8 +22,8 @@ log = logging.getLogger(__name__)
 
 _LISTEN_BACKLOG = 4
 _ACCEPT_RETRY_S = 1.0  # bounds the rate of a persistent accept() failure (e.g. EMFILE)
-# Per-message cap on announced array bytes, checked before allocating. Today's shot is ~12 MB
-# (LeCroy 4 x 1M + Rigol 2 x 1M int16); 1 GiB leaves room for higher-resolution records
+# Per-message cap on announced array bytes, checked before allocating. Today's shot is ~9.3 MB
+# (LeCroy 4 x 1M int16 + Rigol 2 x 625k uint8); 1 GiB leaves room for higher-resolution records
 # (4 x 50M LeCroy + 2 x 25M Rigol is ~0.5 GB) while refusing a corrupt or hostile size.
 MAX_MESSAGE_BYTES = 1 << 30
 # Longest unix socket path Linux accepts (sun_path holds 108 bytes with the terminating NUL). A longer

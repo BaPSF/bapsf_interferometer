@@ -1,5 +1,5 @@
 # coding: utf-8
-"""Acquisition loop: acquire_shot() until stopped, one log line per shot. Linux only."""
+"""Acquisition loop: acquire_shot() until stopped, one log line per shot."""
 import logging.handlers
 import os
 import signal
@@ -22,7 +22,7 @@ PNG_SHOT_PV = os.environ.get("INTERF_PNG_SHOT_PV", "")
 # (streamer.arguments.settings_from_env).
 RAW_OUTPUT_ENV = "INTERF_RAW_OUTPUT"
 RAW_OUTPUT_TIMING_LOG = "raw_output_%Y%m%dT%H%M%S.jsonl"  # strftime at start, in LOG_DIR: one file per start
-# Default queue: 20 shots at 3 s, about 240 MB at ~12 MB a shot (D5); streamer's 600 s default would hold ~2.4 GB.
+# Default queue: 20 shots at 3 s, about 190 MB at ~9.3 MB a shot (D5); streamer's 600 s default would hold ~1.9 GB.
 RAW_OUTPUT_BUFFER_S = 60.0
 # Raw output's drain at stop; with the shot in flight, the scope release and the link's close it stays under the
 # unit's TimeoutStopSec=30.
@@ -95,10 +95,18 @@ def _timing_line(shot, identify_s, outputs_s):
 	prepare = ms_text(t.prepare_s)
 	if t.prepare_s is not None:
 		prepare += " armed" if t.prepare_armed else " not armed"
+	# Rigol: its read (on its own thread, beside the LeCroy reads), its state, the main thread's wait for it after the
+	# LeCroy reads, status polls, and its arm within the re-arm of both.
+	rigol = f"rigol {ms_text(t.rigol_s)}" + (f" {t.rigol}" if t.rigol else "")
+	if t.rigol_wait_s is not None:
+		rigol += f" wait {ms_text(t.rigol_wait_s)}"
+	if t.rigol_polls is not None:
+		rigol += f" polls {t.rigol_polls}"
+	if t.rigol_arm_s is not None:
+		rigol += f" arm {ms_text(t.rigol_arm_s)}"
 	parts = [f"timing {shot_id(shot.shot_date, shot.shot_number)} (ms)", f"open {ms_text(t.open_s)}", f"prepare {prepare}",
 	         f"wait {ms_text(t.wait_s)}", f"onoff {ms_text(t.onoff_s)}",
-	         " ".join(f"{ch} {ms_text(s)}" for ch, s in t.channels_s.items()),
-	         f"rigol {ms_text(t.rigol_s)}" + (f" {t.rigol}" if t.rigol else ""), f"rearm {ms_text(t.rearm_s)}",
+	         " ".join(f"{ch} {ms_text(s)}" for ch, s in t.channels_s.items()), rigol, f"rearm {ms_text(t.rearm_s)}",
 	         f"crit {ms_text(shot.critical_path_s)}", f"close {ms_text(t.close_s)}", f"identify {ms_text(identify_s)}",
 	         f"outputs {ms_text(outputs_s)}", f"cycle {ms_text(t.cycle_s)}"]
 	return " | ".join(parts)
@@ -188,8 +196,6 @@ def main(outputs=(), identifier=None):
 	`identifier` (an interf_shot.ShotIdentifier) defaults to one counting in SHOT_STATE with TRIG_LAG_MAX_S,
 	resuming from the acquisition logs; main closes that counter, never a caller's.
 	"""
-	if not hasattr(signal, "setitimer"):
-		sys.exit("interf_main: Linux only (the Rigol deadline needs signal.setitimer)")
 	_setup_logging()
 	png = _start_png()
 	read_png = png.latest if png is not None else None
@@ -223,10 +229,10 @@ def main(outputs=(), identifier=None):
 				log.exception("shot iteration failed")
 				time.sleep(1.0)  # bound the rate of a persistent failure
 		log.info("stop requested; setting LeCroy NORM and Rigol RUN")
-		release_scopes()
+		release_scopes(state)
 		log.info("acquisition stopped")
 	except KeyboardInterrupt:
-		log.warning("forced exit: scope trigger modes not restored")
+		log.warning("forced exit: scope trigger modes not restored")  # the Rigol thread is a daemon: it ends with us
 	finally:
 		if counter is not None:
 			counter.close()
