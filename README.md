@@ -34,7 +34,7 @@ flowchart LR
 
 ## How a shot flows
 
-1. **Acquisition** ([interf_main.py](interf_main.py), [interf_raw.py](interf_raw.py)) waits for a LeCroy trigger, reads both scopes (the Rigol is triggered by the LeCroy, so both hold the same shot), and gives the shot an ID: its Los Angeles date plus a number from 0 each day, timed by the LeCroy trigger (host time when there is none). It computes no phase and never waits on what comes after it.
+1. **Acquisition** ([interf_main.py](interf_main.py), [interf_raw.py](interf_raw.py)) waits for a LeCroy trigger, reads both scopes in parallel (the Rigol is armed right before each LeCroy arm and triggered by the LeCroy, so both hold the same shot), and gives the shot an ID: its Los Angeles date plus a number from 0 each day, timed by the LeCroy trigger (host time when there is none). It computes no phase and never waits on what comes after it.
 2. **The link** ([diag_ioc/link.py](diag_ioc/link.py)) sends the raw shot to the IOC. It is latest-wins: if the IOC is slow or down, shots are dropped, never queued up behind acquisition; an outage is logged with the shots not delivered.
 3. **The IOC** ([interf_ioc.py](interf_ioc.py), on the [diag_ioc/](diag_ioc/) host) runs `analyze_shot` ([interf_analysis.py](interf_analysis.py)) and publishes phase and density for each port under `LAPD:DIAG:INTERF`. Every PV of a shot carries the shot's timestamp, and the PVA group `LAPD:DIAG:INTERF:SHOT` delivers the whole shot as one update.
 4. **The HDF5 store** ([interf_store.py](interf_store.py)), a separate process, subscribes to that group and writes each shot to `interferometer_data_<YYYY-MM-DD>.hdf5`, in the same layout the previous acquisition wrote.
@@ -43,7 +43,7 @@ A port without data (channel off or flat, Rigol down) is published as missing wi
 
 ## Quick start
 
-Python 3.11 or later (developed on 3.14). Acquisition runs on **Linux only**. `pip install .` installs the dependencies, including [`lab-scopes`](https://github.com/hjia94/lab_scopes) `v0.4.2`, the scope drivers.
+Python 3.11 or later (developed on 3.14). Acquisition runs on **Linux only**. `pip install .` installs the dependencies, including [`lab-scopes`](https://github.com/hjia94/lab_scopes) `v0.5.1`, the scope drivers.
 
 ```bash
 pip install -e '.[ioc,clients,compression]' -c constraints.txt      # IOC, store and raw output extras; constraints.txt pins them
@@ -127,8 +127,8 @@ flowchart LR
     end
     subgraph RG["Rigol · P40"]
       direction TB
-      r0["<b>RigolDHO800.read_channel</b> <i>rigol/dho800.py</i><br/>:WAVeform: X/Y INCrement? ORigin? REFerence?"]
-      r1[/"uint16 codes + metadata"/]
+      r0["<b>RigolDHO800.read_capture</b> <i>rigol/dho800.py</i><br/>:WAVeform:PREamble? · BYTE window −8…92 ms"]
+      r1[/"uint8 codes + metadata"/]
       r2["<b>rigol_trace</b><br/>V = (code − y_origin − y_reference) · y_increment<br/>t = x_origin + (i − x_reference) · x_increment"]
       r0 --> r1 --> r2
     end
