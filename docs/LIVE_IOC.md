@@ -24,7 +24,7 @@ INTERF_IOC_LINK=unix:/run/diag-ioc/interferometer/link.sock LECROY_IP=<address> 
 
 [diag_ioc/](../diag_ioc/) is the diagnostic IOC host (pythonSoftIOC; Linux). `python -m diag_ioc --config FILE.toml` serves each configured module's records over CA and PVA, plus `STAT:*` link and analysis status, the publish ack (`SHOT:ACK`, `STAT:PUBLISHED`, `STAT:ACK_TIMEOUTS`) and the devIocStats health records.
 - Modules subclass `module.DiagnosticModule` (`create_records`, which returns its chain's last record, `analyze`, `publish`) and build records with `records.py`.
-- `link.py` is the latest-wins shot link from acquisition (`IocLink`) to the IOC (`LinkListener`, which refuses a message announcing more than 1 GiB, about 90× today's 12 MB shot), with its own framing (`framing.py`) and allow-list (`network.py`), so the package never imports `streamer/`.
+- `link.py` is the latest-wins shot link from acquisition (`IocLink`) to the IOC (`LinkListener`, which refuses a message announcing more than 1 GiB, about 115× today's 9.3 MB shot), with its own framing (`framing.py`) and allow-list (`network.py`), so the package never imports `streamer/`.
 - `outage.py` logs a persisting failure when it starts, every 5 min, and on recovery.
 - Importing the package never loads softioc, so acquisition can use the link. `pip install -e '.[ioc]' -c constraints.txt` installs the IOC side.
 

@@ -57,7 +57,7 @@ Facts from testing that still matter:
 - `interf_sim` persists no shot counter since C4s, so a test of counter persistence across runs needs a driver outside
   the repo.
 - Installed and working on Bobby: softioc 4.7.2, epicscorelibs 7.0.10.99.0.2, pvxslibs 1.5.3, p4p 4.3.0, pyepics 3.5.10,
-  lab-scopes 0.4.1 (`constraints.txt` pins the EPICS ones). The pin is now lab-scopes 0.4.2 (`n_channels=`, TCP_NODELAY).
+  lab-scopes 0.4.1 (`constraints.txt` pins the EPICS ones). The pin is now lab-scopes 0.5.1 (§3).
 - The EPICS libraries bind some UDP sockets on all interfaces at random high ports, even with every address list set
   to loopback. Harmless; C8's deployment notes say so.
 - `critical_path_s` is unchanged by the link (median about 4 ms with and without).
@@ -94,13 +94,25 @@ Facts from testing that still matter:
   Keep the README "Files" and "Configuration" tables current.
 - Setup: `pip install -e '.[ioc,clients,compression]' -c constraints.txt` (`clients` includes `p4p` since C6;
   `compression` is `blosc2`, pinned since 2026-11-06).
-- `interf_main`'s main thread owns SIGALRM and the LeCroy re-arm. Anything added there is O(1), never blocks, never
-  raises into the loop, and never imports EPICS, except the optional PNG CA monitor (`interf_png`, D16).
+- `interf_main`'s main thread owns the LeCroy and the re-arm of both scopes; the Rigol has its own thread
+  (`interf_raw.RigolWorker`, ARCHITECTURE D19), and no signal handler or timer is used for it. Anything added to the main
+  thread is O(1), never blocks, never raises into the loop, and never imports EPICS, except the optional PNG CA monitor
+  (`interf_png`, D16).
 
 ## 3. API facts (verified; rely on these)
 
-**lab_scopes v0.4.2** (v0.4.1 pinned since C4r; v0.4.2 adds `LeCroyScope(..., n_channels=)`, which skips channel
-detection, and sets TCP_NODELAY on the VICP socket). `LeCroyWavedesc(b).wd` holds the 346-byte WAVEDESC fields. The
+**lab_scopes v0.5.1** (pinned since PR #11; v0.4.1 since C4r; v0.4.2 added `LeCroyScope(..., n_channels=)`, which
+skips channel detection, and TCP_NODELAY on the VICP socket).
+- Rigol shot cycle (`RigolDHO800`, one connection kept open): `start_shots(channels, window=, settle=, poll_interval=,
+  io_timeout=, arm_timeout=, arm=False)` once per connection; per shot `arm(confirm=True)` (`:SINGle`, then polls until
+  the status leaves STOP), `wait_capture(timeout=)` (`RigolNoTrigger` when no STOP in time, connection kept open) and
+  `read_capture()` (a `RigolShot`: `waves`, `read_s`, `polls`); `leave_running()` at exit restores the full read range
+  and sends `:RUN`. Any other failure (`RigolShotLost`, a settings error) closes the connection; reconnecting is the
+  caller's job.
+- `RigolShot.stop_time` is when a status poll saw STOP, never the capture time: in lockstep the trigger can be any time
+  between the arm and that poll. Never pair or time a shot with it.
+
+LeCroy: `LeCroyWavedesc(b).wd` holds the 346-byte WAVEDESC fields. The
 trigger time is `tt_second` (double), `tt_minute`, `tt_hours`, `tt_days`, `tt_months` and `tt_year`; `tt_year == 0` means
 unset. These are the scope's wall-clock time with no zone. In v0.4.1, `lab_scopes.lecroy.wavedesc.wavedesc_trigger_timestamp(wd)`
 reads them in `SCOPE_TIMEZONE` (`America/Los_Angeles`) with `zoneinfo` and returns epoch seconds, or `None` when unset

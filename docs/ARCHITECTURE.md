@@ -3,7 +3,7 @@
 Repo `BaPSF/bapsf_interferometer`, branch `refactor/linux-epics-daq`. Done: C4r `4ee26b8`, the link socket lock
 `ebb0b9f`, C4s `465b76a`, C5 `b8ecf40` and C6 `442c405`; C4s and C5 are tested on Linux with real recordings. `git log`
 has the current head.
-Status: **D1–D15 ACCEPTED by J on 2026-10-08, D16 on 2026-10-28, D17 on 2026-10-30. D18 PROPOSED (design chosen by J on 2026-11-05; open items in section 2).** Every agent follows this file, and
+Status: **D1–D15 ACCEPTED by J on 2026-10-08, D16 on 2026-10-28, D17 on 2026-10-30. D18 PROPOSED (design chosen by J on 2026-11-05; open items in section 2). D19 as built in PR #11 (merged 2026-12-09), its retry schedule J's (2026-12-08).** Every agent follows this file, and
 `HANDOFF_live_epics.md` implements it commit by commit. Anything neither covers goes to J before code is written.
 
 **Single source:** this file is `docs/ARCHITECTURE.md` on `refactor/linux-epics-daq`, next to
@@ -51,6 +51,7 @@ the record timestamps are `host_time`. C4r (`4ee26b8`) replaced both, per D6, D1
 | D16 | PNG run and shot | Optional CA monitor in `interf_main`, copied at capture detection, ADIOS only; readers match by `host_time` |
 | D17 | Raw output never holds up acquisition | streamer's writer thread opens, retries and drains; `write()` only queues |
 | D18 | Browser UI | `interf_web` behind nginx: p4p subscriber on `<P>:SHOT` + FastAPI WebSocket, read-only, per-shot density vs time first |
+| D19 | Acquisition cycle | Lockstep: the Rigol armed right before every LeCroy arm, read on its own thread beside the LeCroy |
 
 ### D1. IOC technology: pythonSoftIOC
 - A real EPICS 7 IOC (standard records, alarms, devIocStats, CA + PVA) with the analysis in the same process,
@@ -88,9 +89,9 @@ the record timestamps are `host_time`. C4r (`4ee26b8`) replaced both, per D6, D1
 - Isolates crashes, restarts and the GIL. The host can also group modules; do that only for tiny ones.
 - With 2+ IOCs on one host, CA search needs care (shared UDP 5064): set an address list, use a per-IOC
   `EPICS_CA_SERVER_PORT`, or add a gateway. Handle it when the second IOC arrives.
-- The lab's PV gateway, `<PV gateway address>`, republishes every PV on the lab subnet, ours included, and cannot be
-  stopped or filtered (2026-11-09). A client that searches the subnet finds each of our PVs twice (`Duplicate PV name
-  LAPD:DIAG:INTERF:SHOT ... <PV gateway address>:55075`), so the clients on the IOC's host search loopback only:
+- The lab's PV gateway republishes every PV on the lab subnet, ours included, and cannot be stopped or filtered
+  (2026-11-09). A client that searches the subnet finds each of our PVs twice (`Duplicate PV name
+  LAPD:DIAG:INTERF:SHOT ...`, naming the gateway as the second server), so the clients on the IOC's host search loopback only:
   `EPICS_PVA_ADDR_LIST=127.0.0.1` with `EPICS_PVA_AUTO_ADDR_LIST=NO` in the store's and the page's units (D9, D18).
 
 ### D4. PV list
@@ -133,8 +134,9 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   `interf_store` and other clients only consume results. Offline, `analyze_shot()` re-runs the same analysis on
   the ADIOS raw output.
 - Keeps acquisition's critical path to scope I/O only. Analysis can crash or restart without touching
-  acquisition. The cost is about 12 MB per shot over a local socket. Acquisition and the IOC share a host (unix
-  socket) or use an allow-listed loopback TCP link, since the link is unauthenticated.
+  acquisition. The cost is about 9.3 MB per shot over a local socket (about 12 MB before D19's uint8 Rigol window).
+  Acquisition and the IOC share a host (unix socket) or use an allow-listed loopback TCP link, since the link is
+  unauthenticated.
 - Rejected: a separate analysis process writing into an IOC (loses the single atomic update, needs write access).
 - `analyze()` stays pure and picklable, so a process pool can be added later without touching modules.
 
@@ -234,8 +236,11 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   EPICS locks all memory in RAM: about 316 MiB vs 62 MiB idle in the bench), and never `softioc`, the old procServ
   IOC's account. No state directory is shared across accounts, because systemd re-owns a unit's `StateDirectory`,
   `LogsDirectory` and `RuntimeDirectory` to its `User=` at every start: acquisition has `/var/lib/interf-acquire`, the
-  store `/var/lib/interferometer`. The IOC, the store and the page have `IPAddressDeny=<scope subnet>`, the scope
-  network (`enp2s0` on Bobby); acquisition has none, since it talks to the scopes.
+  store `/var/lib/interferometer`. The IOC, the store, the page and nginx are kept off the scope network (`enp2s0` on
+  Bobby) by a host drop-in, `scope-network.conf` (`IPAddressDeny=`), which must be installed before their first start
+  on any host: the scope subnet is the host's, so the repository carries only
+  `deploy/systemd/scope-network.conf.example`, and each install header has the step. Acquisition has none, since it
+  talks to the scopes.
 - Paths: code in `/opt/bapsf_interferometer` (root-owned, with its venv), the operation checkout, tracking
   `refactor/linux-epics-daq`; Bobby's test clone, in the tester's home, is separate. Config in `/etc/diag-ioc/<name>.toml`
   (+ optional `<name>.env` for `EPICS_*`) and `/etc/interferometer/acquire.env`, `db_dir` `/var/lib/diag-ioc`, link
@@ -262,8 +267,9 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   removed from history. `.gitignore` excludes `*.local.conf`, `*.local.env` and any `local/` directory. When unsure,
   ask: would this help someone outside get in? If yes, keep it private; if not, commit it with its reason.
 - Site settings (J, 2026-11-09): a host's drop-in, `/etc/systemd/system/<unit>.d/site.conf`, holds only values that
-  differ per machine, such as a listen address. The four units need none on Bobby (`interf_web` keeps its default,
-  127.0.0.1). nginx, a Debian package, takes its settings through a drop-in, `deploy/nginx/nginx.site.conf`, installed
+  differ per machine, such as a listen address or the scope subnet. Every host needs the scope-network drop-in on the
+  IOC, the store, the page and nginx (above); beyond it the four units need none on Bobby (`interf_web` keeps its
+  default, 127.0.0.1). nginx, a Debian package, takes its settings through a drop-in, `deploy/nginx/nginx.site.conf`, installed
   as committed, like the units; only its site file, `deploy/nginx/diagnostic.nginx.example`, has a placeholder, for the
   one per-machine value, the listen address. From 2026-11-08 to 2026-11-09 the units carried a placeholder `User=` and
   Bobby's drop-ins held the accounts and the hardening; Bobby removed those drop-ins on 2026-11-09 (Evidence). The Rigol's address is set in the host's `acquire.env` (code default: the Rigol disabled).
@@ -297,7 +303,8 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   units run on Bobby with the accounts above (acquisition as `lapd`, the rest as `diag-ioc`). At 05:34 that day Bobby
   installed the four repo units unchanged from `/opt` at `ff04e83` and removed their drop-ins: `systemctl show` gave
   the same effective settings, except the store's environment in another order and the page's `INTERF_WEB_HOST`, now
-  unset, so the code's default 127.0.0.1. Bobby runs the repo units with no drop-ins; nginx's is the only one.
+  unset, so the code's default 127.0.0.1. Bobby then ran the repo units with no drop-ins, nginx's the only one (before
+  the scope-network drop-in, PR #11).
   `systemd-analyze verify` passes on the four units, and the full suite ran 249 tests, all OK, 11 skipped. `nginx -t`
   on the site file with the address filled in reported "syntax is ok" (run as a normal user, which then cannot bind
   port 80).
@@ -372,7 +379,7 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   `time_source = "host"`. Otherwise `time_source = "trigger"`.
 - **Check:** `STAT:TRIG_LAG` = `host_time` − `shot_time`. A shot whose lag is negative or above 5 s
   (`INTERF_TRIG_LAG_MAX_S`) is logged as a clock problem.
-- `host_time` (`time.time()` when the PC detects the capture, `interf_raw.py:217`) lags the trigger by the scope's
+- `host_time` (`time.time()` when the PC detects the capture, in `interf_raw._consume`) lags the trigger by the scope's
   processing plus polling. It is kept only as the fallback and the cross-check.
 - The main branch's own timezone bugs (`mktime` in the merge, `interf_read.py`'s fixed UTC-8) are fixed separately.
 
@@ -525,7 +532,7 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
     With `SystemCallErrorNumber=EPERM` a blocked call fails instead of killing the process, and a compiled library may
     take that quietly, so a clean journal alone does not show the sandbox is harmless.
   - Why (Bobby, `systemd-analyze security` 9.2 "UNSAFE" before these, 1.5 "OK" with them): code run through a bug in
-    the web stack runs as `diag-ioc`. `IPAddressDeny` keeps it off the scope network. `ProtectSystem=strict` makes files
+    the web stack runs as `diag-ioc`. The scope-network drop-in (D10) keeps it off the scope network. `ProtectSystem=strict` makes files
     read-only, not unreadable, so `InaccessiblePaths=` hides `/etc/interferometer/acquire.env`, `/etc/diag-ioc`,
     `/var/lib/interferometer` (the HDF5 files), `/var/lib/interf-acquire` and `/var/log/interferometer`, which the page
     never needs.
@@ -539,7 +546,7 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   `interf_web` on `127.0.0.1:8080`, the code's default (`INTERF_WEB_HOST`, `INTERF_WEB_PORT`). The proxy's site file
   is `deploy/nginx/diagnostic.nginx.example` (the listen address a placeholder; install steps in its header), and its
   systemd drop-in `deploy/nginx/nginx.site.conf`, installed as committed. `test_nginx_site` pins the headers, the
-  `proxy_pass` and the listen rule below; `test_unit_accounts` pins the drop-in's `IPAddressDeny`. The proxy
+  `proxy_pass` and the listen rule below; `test_unit_accounts` pins that the drop-in points to the scope-network drop-in (D10). The proxy
   passes the viewer's address in `X-Forwarded-For`, which `interf_web` reads from 127.0.0.1 only (`server_settings`),
   so the per-address limits count each viewer, not the proxy. nginx listens on the lab network's address only, never
   `0.0.0.0` (`enp2s0` is the scope network), and `interf_web` on loopback only, so nginx is the one way in. Both are
@@ -586,6 +593,27 @@ shot after an IOC start resets its baseline: a restart shows only as a gap in `S
   with the viewer's address, not 127.0.0.1; a made-up `X-Forwarded-For` from the client had no effect; port 8080 was
   refused from the lab address; `systemd-analyze security nginx` went from 9.4 to 6.1 with the drop-in. J checked the
   page in a browser. Still untried: the page from another lab PC.
+
+### D19. Acquisition cycle: lockstep (PR #11; retry schedule J, 2026-12-08)
+- **Cycle.** The Rigol is armed (`:SINGle`, confirmed out of STOP) right before every LeCroy arm, and nothing else arms
+  it. Each LeCroy arm sends one trigger-out, so the two captures pair exactly, with no timestamp matching. The Rigol
+  has its own thread (`interf_raw.RigolWorker`) with one connection kept open across shots, and reads its capture
+  while the main thread reads the LeCroy. The main thread waits at most 1.5 s (`RIGOL_RESULT_WAIT_S`) after the
+  capture, then re-arms both on the same LeCroy connection, before the outputs. At start-up both are armed afresh.
+  The numbered rules are in the `interf_raw.py` docstring, the settings in `docs/ACQUISITION.md`.
+- **Replaces** the cycle in which the Rigol free-ran in AUTO and was stopped, read and resumed per shot, and the LeCroy
+  never waited for the Rigol read. That cycle could pair a shot with an AUTO-forced Rigol acquisition landing between
+  the trigger and the stop, and on the bench `:RUN` took 30–340 ms to re-arm where `:SINGle` is fast (lab_scopes
+  `start_shots`). It also needed the SIGALRM deadline on the main thread, now gone.
+- **Rigol failures (J, 2026-12-08).** A failure closes the connection; reconnects come 3 times 3 s apart, then after
+  1, 5 and 10 min, then every 10 min (`RIGOL_RETRY_DELAYS_S`). A good shot resets the schedule. Shots go out meanwhile
+  without the Rigol, with the reason and the next retry time in `missing["rigol"]`. "No Rigol trigger" and a result
+  later than the 1.5 s are not failures: the connection stays.
+- **Data.** Rigol samples are uint8 BYTE codes over -8..92 ms (625,000 points per channel). A shot is about 9.3 MB
+  (was about 12 MB, D5). ADIOS refuses a type change inside one file: at the upgrade, start a new raw output file and
+  restart any remote consumer kept listening (D17 item 7).
+- **Live numbers (Bobby, 8 h):** Rigol read median 339 ms, max 429 ms; main thread per shot median 539 ms, max 913 ms;
+  1-2 status polls on almost every shot.
 
 ## 2. Open
 
