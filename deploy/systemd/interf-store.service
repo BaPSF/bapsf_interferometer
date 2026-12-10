@@ -3,6 +3,8 @@
 # Install as root, after diag-ioc@.service's steps (the diag-ioc account, /opt/bapsf_interferometer and its venv; its
 # clients extra brings p4p):
 #   cp deploy/systemd/interf-store.service /etc/systemd/system/
+#   install the scope-network drop-in, BEFORE the first start (deploy/systemd/scope-network.conf.example; the subnet stays on the host):
+#     install -D -m 0644 <edited copy> /etc/systemd/system/interf-store.service.d/scope-network.conf
 #   # optional: /etc/interferometer/store.env for overrides (e.g. INTERF_DATA_DIR)
 #   systemctl daemon-reload && systemctl enable --now interf-store   # enabled at boot, as are the other three units (D10)
 # Log: journalctl -u interf-store. Files: /var/lib/interferometer/hdf5/interferometer_data_YYYY-MM-DD.hdf5. systemd

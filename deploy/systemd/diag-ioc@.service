@@ -5,9 +5,13 @@
 #   git clone -b refactor/linux-epics-daq ... /opt/bapsf_interferometer   # the operation checkout, root-owned; the service only reads it
 #   cd /opt/bapsf_interferometer && python3 -m venv .venv && .venv/bin/pip install -e '.[ioc,clients,compression]' -c constraints.txt   # clients: interf-store.service; compression: raw output
 #   install -d /etc/diag-ioc && cp deploy/diag-ioc/interferometer.toml deploy/diag-ioc/readonly.acf /etc/diag-ioc/
-#   cp deploy/systemd/diag-ioc@.service /etc/systemd/system/ && systemctl daemon-reload
-# A host drop-in (/etc/systemd/system/<unit>.d/site.conf) holds only values that differ per machine (D10); none is needed
-# on Bobby.
+#   cp deploy/systemd/diag-ioc@.service /etc/systemd/system/
+#   install the scope-network drop-in, BEFORE the first start (deploy/systemd/scope-network.conf.example; the subnet stays on the host):
+#     install -D -m 0644 <edited copy> /etc/systemd/system/diag-ioc@.service.d/scope-network.conf
+#   systemctl daemon-reload
+#   systemctl show -p IPAddressDeny diag-ioc@interferometer   # must show the scope subnet
+# Host drop-ins (/etc/systemd/system/<unit>.d/*.conf) hold only values that differ per machine (D10): on every host the
+# scope-network one, which the IOC, store, page and nginx all need.
 [Unit]
 Description=diag_ioc EPICS IOC (%i)
 After=network-online.target

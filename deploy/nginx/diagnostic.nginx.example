@@ -8,6 +8,7 @@
 #   install -m 0644 <the host's copy of this file> /etc/nginx/sites-available/diagnostic
 #   ln -s /etc/nginx/sites-available/diagnostic /etc/nginx/sites-enabled/diagnostic
 #   install -D -m 0644 deploy/nginx/nginx.site.conf /etc/systemd/system/nginx.service.d/site.conf
+#   install -D -m 0644 <edited copy of deploy/systemd/scope-network.conf.example> /etc/systemd/system/nginx.service.d/scope-network.conf
 #   nginx -t
 #   # interf_web must serve 127.0.0.1:8080, its default: no INTERF_WEB_HOST elsewhere in a drop-in or web.env
 #   systemctl unmask nginx && systemctl daemon-reload && systemctl restart interf-web && systemctl enable --now nginx
