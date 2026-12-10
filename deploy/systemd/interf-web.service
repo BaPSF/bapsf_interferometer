@@ -6,6 +6,8 @@
 #   cd /opt/bapsf_interferometer
 #   .venv/bin/pip install -e '.[ioc,clients,compression,web]' -c constraints.txt
 #   cp deploy/systemd/interf-web.service /etc/systemd/system/
+#   install the scope-network drop-in, BEFORE the first start (deploy/systemd/scope-network.conf.example; the subnet stays on the host):
+#     install -D -m 0644 <edited copy> /etc/systemd/system/interf-web.service.d/scope-network.conf
 #   # optional: /etc/interferometer/web.env for overrides (e.g. INTERF_WEB_PORT, which nginx's proxy_pass must match)
 #   systemctl daemon-reload && systemctl enable --now interf-web   # enabled at boot, as are the other three units (D10)
 # Log: journalctl -u interf-web. History files: /var/lib/interf-web.
@@ -46,8 +48,7 @@ MemoryMax=1G
 # files. Files: 80 sockets, PVXS's sockets and the history file, with room to spare.
 TasksMax=128
 LimitNOFILE=256
-# The scope network, which the page never needs.
-IPAddressDeny=<scope subnet>
+# The scope network, which the page never needs: denied by the scope-network drop-in (deploy/systemd/scope-network.conf.example).
 NoNewPrivileges=yes
 # Read-only system; StateDirectory= stays writable.
 ProtectSystem=strict

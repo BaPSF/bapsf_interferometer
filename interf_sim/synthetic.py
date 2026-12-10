@@ -27,7 +27,7 @@ PERIOD_S = 3.0
 AMPLITUDE_V = 0.4
 PEAK_PHASE_RAD = 6.0  # near 2π, so the wrapped CSD angle crosses its branch cut and must be unwrapped
 LECROY_GAIN = 2.0 ** -15  # V/code, ±1 V over int16; exact in the WAVEDESC's float32
-RIGOL_Y = {"y_increment": 1 / 2048, "y_origin": 0.0, "y_reference": 2048.0}  # 12-bit codes 0..4095 for ±1 V
+RIGOL_Y = {"y_increment": 1 / 128, "y_origin": 0.0, "y_reference": 128.0}  # uint8 BYTE codes 0..255 for ±1 V
 
 
 def make_wavedesc(n, dt, t0=0.0, gain=LECROY_GAIN, offset=0.0, trigger_time=None):
@@ -81,7 +81,7 @@ def _lecroy_codes(volts):
 
 def _rigol_codes(volts):
 	codes = volts / RIGOL_Y["y_increment"] + RIGOL_Y["y_origin"] + RIGOL_Y["y_reference"]
-	return np.clip(np.rint(codes), 0, 4095).astype(np.uint16)
+	return np.clip(np.rint(codes), 0, 255).astype(np.uint8)
 
 
 def make_raw_shot(n=SAMPLES, dt=DT, f_if=IF_HZ, phase=None, noise_v=0.0, host_time=None, rigol=True, rng=None,

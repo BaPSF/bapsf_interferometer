@@ -313,7 +313,7 @@ output_directory = data/raw-output
 file_interval_seconds = 3600
 
 public_key = keys/interf.pub
-allow_ip_range = <local subnet>
+allow_ip_range = <producer address>/32
 port = 8501-8599
 bind_host = 0.0.0.0
 advertise_host = consumer-host

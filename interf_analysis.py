@@ -219,7 +219,8 @@ def lecroy_trace(samples, wavedesc):
 
 
 def rigol_trace(samples, metadata):
-	'''(t_s, volts) of one Rigol channel from its uint16 12-bit codes and RigolDHO800.read_channel() metadata.'''
+	'''(t_s, volts) of one Rigol channel from its codes (uint8 BYTE since lab_scopes v0.5; uint16 12-bit in older raw
+	output) and the RigolDHO800 Waveform metadata; x_origin is the first sample's time.'''
 	codes = np.asarray(samples, dtype=np.float64)
 	volts = (codes - metadata["y_origin"] - metadata["y_reference"]) * metadata["y_increment"]
 	t_s = metadata["x_origin"] + (np.arange(codes.size) - metadata["x_reference"]) * metadata["x_increment"]

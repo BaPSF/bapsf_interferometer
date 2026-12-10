@@ -116,8 +116,8 @@ class RecordedTests(unittest.TestCase):
 			self.assertFalse(raw.exists())
 
 	def test_a_loop_sends_new_shots_until_sigterm(self):
-		if not hasattr(signal, "setitimer"):
-			self.skipTest("interf_main runs on Linux only")
+		if sys.platform == "win32":
+			self.skipTest("interf_main's SIGTERM stop is tested on POSIX only")
 		times = self.times
 		self.assertEqual(len(times), 3, "needs 3 recorded shots")
 		self.assertLess(times[2] - times[0], 86400.0, "the first 3 recorded shots must lie within a day")

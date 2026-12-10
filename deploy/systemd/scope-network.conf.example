@@ -1,0 +1,11 @@
+# Drop-in that keeps a unit off the scope network: only acquisition talks to the scopes (docs/ARCHITECTURE.md D10).
+# The subnet is the host's, so it is not in this public repository: copy this file, put the scope subnet below, and
+# install it for the IOC, the store, the page and nginx:
+#   for u in diag-ioc@ interf-store interf-web nginx; do
+#     install -d /etc/systemd/system/$u.service.d
+#     install -m 644 scope-network.conf /etc/systemd/system/$u.service.d/scope-network.conf
+#   done
+#   systemctl daemon-reload, then restart the units (a running unit keeps its old filter)
+# Check: systemctl show -p IPAddressDeny diag-ioc@interferometer interf-store interf-web nginx
+[Service]
+IPAddressDeny=<scope subnet>

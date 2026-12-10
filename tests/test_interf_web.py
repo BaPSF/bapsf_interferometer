@@ -131,12 +131,15 @@ class DecidedValuesTests(unittest.TestCase):
 		def unit(name):
 			return (REPO / "deploy" / "systemd" / f"{name}.service").read_text(encoding="utf-8").splitlines()
 
-		deny_scopes = "IPAddressDeny=<scope subnet>"
+		# The scope subnet is the host's, so the repo ships the deny as a drop-in with a placeholder (public repo).
+		dropin = "deploy/systemd/scope-network.conf.example"
+		self.assertIn("IPAddressDeny=<scope subnet>", (REPO / dropin).read_text(encoding="utf-8").splitlines())
 		for name in ("diag-ioc@", "interf-store", "interf-web"):
 			lines = unit(name)
-			for line in ("User=diag-ioc", "Group=diag-ioc", deny_scopes):
+			for line in ("User=diag-ioc", "Group=diag-ioc"):
 				self.assertIn(line, lines, name)
-		self.assertIn(deny_scopes, (REPO / "deploy" / "nginx" / "nginx.site.conf").read_text(encoding="utf-8").splitlines())
+			self.assertIn(dropin, "\n".join(lines), name)
+		self.assertIn(dropin, (REPO / "deploy" / "nginx" / "nginx.site.conf").read_text(encoding="utf-8"))
 		self.assertIn("RuntimeDirectoryMode=0750", unit("diag-ioc@"))
 		acquire = unit("interf-acquire")
 		for line in ("User=lapd", "Group=lapd", "SupplementaryGroups=diag-ioc"):
